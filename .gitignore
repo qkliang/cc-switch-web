@@ -37,3 +37,4 @@ web-server/target/
 src-tauri/target/
 releases/*.deb
 .cargo-home/
+*.deb

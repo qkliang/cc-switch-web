@@ -32,6 +32,9 @@ BUILD_DIR="$(mktemp -d "/tmp/cc-switch-deb-XXXXXX")"
 
 # ── Detect toolchain ──
 HAS_GCC10=$(command -v gcc-10 &>/dev/null && echo "yes" || echo "no")
+# Respect CARGO_TARGET_DIR (e.g. when building in a container against a
+# separate target tree); default to ./target
+TARGET_DIR="${CARGO_TARGET_DIR:-$SCRIPT_DIR/target}"
 
 echo "=== Building CC Switch Web Server .deb (v${VERSION}) ==="
 echo ""
@@ -54,13 +57,13 @@ if [ "$HAS_GCC10" = "yes" ]; then
   export CC=gcc-10
   export CXX=g++-10
   cargo build --release -p web-server
-  WEB_BINARY="target/release/web-server"
+  WEB_BINARY="$TARGET_DIR/release/web-server"
 else
   # Ubuntu 20.04: GCC 9 has memcmp bug affecting aws-lc-sys.
   # Build with debug + strip fallback. Install gcc-10 for smaller release build.
   echo "  (gcc-10 not found — using debug profile + strip fallback)"
   AWS_LC_SYS_NO_ASM=1 cargo build -p web-server
-  WEB_BINARY="target/debug/web-server"
+  WEB_BINARY="$TARGET_DIR/debug/web-server"
 fi
 
 mkdir -p "$BUILD_DIR/usr/bin"
@@ -72,10 +75,11 @@ echo ""
 # ── Step 3: Build native-shell binary ──
 echo ">>> [3/5] Compiling native-shell (native window)..."
 # native-shell is excluded from the workspace, build independently
+NS_TARGET_DIR="${CARGO_TARGET_DIR:-$SCRIPT_DIR/native-shell/target}"
 cd native-shell
 cargo build --release
 cd "$SCRIPT_DIR"
-cp native-shell/target/release/native-shell "$BUILD_DIR/usr/bin/cc-switch-web"
+cp "$NS_TARGET_DIR/release/native-shell" "$BUILD_DIR/usr/bin/cc-switch-web"
 strip "$BUILD_DIR/usr/bin/cc-switch-web"
 echo "  ✓ native-shell stripped: $(du -h "$BUILD_DIR/usr/bin/cc-switch-web" | cut -f1)"
 echo ""
