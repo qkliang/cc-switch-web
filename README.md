@@ -1,6 +1,8 @@
 # CC Switch — Ubuntu 20.04 原生适配版
 
 > **版权声明**：本仓库基于 [CC Switch](https://github.com/farion1231/cc-switch)（MIT 许可证）进行适配和修改。原始项目由 [farion1231](https://github.com/farion1231/cc-switch) 开发，所有权利归原作者所有。
+>
+> **分支来源**：本仓库 fork 自 [greluoqixi/cc-switch-web](https://github.com/greluoqixi/cc-switch-web) —— 同样面向 Ubuntu 20.04 的早期适配版本（v1.0.0），本分支在其基础上同步上游 v4.0.51 并重构了构建体系。
 
 > 原始 Tauri 2 桌面版文档（英文/多语言）：[docs/upstream/](docs/upstream/)
 > 本分支的适配说明另见 [docs/UBUNTU20.md](docs/UBUNTU20.md)
