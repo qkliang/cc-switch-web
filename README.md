@@ -17,11 +17,12 @@
 
 | 版本 | 下载 | 说明 |
 |------|------|------|
-| v4.0.51 | [GitHub Releases](https://github.com/qkliang/cc-switch-web/releases) | 同步上游 v4.0.51，适配 Ubuntu 20.04+ |
+| v4.0.51 | [cc-switch-web_4.0.51_amd64.deb](https://github.com/qkliang/cc-switch-web/releases/download/v4.0.51/cc-switch-web_4.0.51_amd64.deb) | 同步上游 v4.0.51，适配 Ubuntu 20.04+ |
 
 安装方式：
 
 ```bash
+curl -sL https://github.com/qkliang/cc-switch-web/releases/download/v4.0.51/cc-switch-web_4.0.51_amd64.deb -o cc-switch-web_4.0.51_amd64.deb
 sudo dpkg -i cc-switch-web_4.0.51_amd64.deb
 # 若提示缺依赖（如 libwebkit2gtk-4.0-37）：
 sudo apt-get install -f
