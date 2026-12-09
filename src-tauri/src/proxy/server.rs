@@ -50,7 +50,7 @@ pub struct ProxyState {
     /// Copilot Auto 会话管理器，跨请求复用 /auto 选模结果与 token
     pub copilot_auto_sessions: Arc<AutoSessionManager>,
     /// AppHandle，用于发射事件和更新托盘菜单
-    pub app_handle: Option<tauri::AppHandle>,
+    pub app_handle: Option<crate::events::AppEventHandle>,
     /// 故障转移切换管理器
     pub failover_manager: Arc<FailoverSwitchManager>,
 }
@@ -77,7 +77,7 @@ impl ProxyServer {
     pub fn new(
         config: ProxyConfig,
         db: Arc<Database>,
-        app_handle: Option<tauri::AppHandle>,
+        app_handle: Option<crate::events::AppEventHandle>,
     ) -> Self {
         Self::new_with_failover_state(config, db, app_handle, None)
     }
@@ -85,7 +85,7 @@ impl ProxyServer {
     pub(crate) fn new_with_failover_state(
         config: ProxyConfig,
         db: Arc<Database>,
-        app_handle: Option<tauri::AppHandle>,
+        app_handle: Option<crate::events::AppEventHandle>,
         failover_state: Option<super::failover_switch::HeadlessAppStateHandle>,
     ) -> Self {
         // 创建共享的 ProviderRouter（熔断器状态将跨所有请求保持）

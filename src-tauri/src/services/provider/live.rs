@@ -536,7 +536,7 @@ pub(crate) fn get_codex_managed_oauth_live_auth_value(
     account_id: String,
 ) -> Result<Value, AppError> {
     std::thread::spawn(move || {
-        tauri::async_runtime::block_on(async move {
+        crate::rt::block_on(async move {
             manager
                 .ensure_account_exists(&account_id)
                 .await
@@ -581,7 +581,7 @@ pub(crate) fn prepare_codex_managed_oauth_live_auth_switch_away(
     account_id: String,
 ) -> Result<CodexLiveAuthSwitchGuard, AppError> {
     std::thread::spawn(move || {
-        tauri::async_runtime::block_on(async move {
+        crate::rt::block_on(async move {
             manager
                 .prepare_live_auth_for_account_switch_away(&account_id)
                 .await
@@ -988,7 +988,7 @@ pub(crate) fn sync_current_provider_for_app_respecting_mode(
 /// one-time, so skipping the row would leave it out of the new profile for good, and dropping its
 /// id would hide a managed node the profile may already carry. It only fails while some profile
 /// is actually waiting, so it can't break every later sync.
-pub(crate) fn initialize_dsh_profiles(state: &AppState) -> Result<(), AppError> {
+pub fn initialize_dsh_profiles(state: &AppState) -> Result<(), AppError> {
     let provider_rows = state.db.get_provider_rows(&AppType::Dsh)?;
     let server_rows = state.db.get_mcp_server_rows()?;
     let dsh_server_ids = state.db.mcp_server_ids_enabled_for(&AppType::Dsh)?;
@@ -1450,7 +1450,7 @@ pub fn import_default_config(state: &AppState, app_type: AppType) -> Result<bool
 
 /// 这个应用是否从 live 导入 `default` 供应商：切换式应用都导入；累加式应用里只有 Copilot
 /// （它的官方登录卡是启动式，从 settings.json 的模型导入，自带模型卡才是累加式）。
-pub(crate) fn imports_default_config(app_type: &AppType) -> bool {
+pub fn imports_default_config(app_type: &AppType) -> bool {
     !app_type.spec().additive || matches!(app_type, AppType::Copilot)
 }
 

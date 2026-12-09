@@ -578,7 +578,7 @@ impl Database {
 
     /// Startup/daily maintenance. Cleanup also runs when backup is disabled or
     /// fails, so a broken backup destination cannot prevent log retention.
-    pub(crate) fn periodic_backup_if_needed(&self) -> Result<(), AppError> {
+    pub fn periodic_backup_if_needed(&self) -> Result<(), AppError> {
         let backup_result = self.backup_if_needed();
         // Retention otherwise only runs when a new backup is published. Run it
         // here too, so a size limit the user just picked and temp files left
@@ -604,7 +604,7 @@ impl Database {
     }
 
     /// 生成一致性快照备份，返回备份文件路径（不存在主库时返回 None）
-    pub(crate) fn backup_database_file(&self) -> Result<Option<PathBuf>, AppError> {
+    pub fn backup_database_file(&self) -> Result<Option<PathBuf>, AppError> {
         let backup_file_guard = lock_backup_file_operations();
         self.backup_database_file_locked(&backup_file_guard)
     }

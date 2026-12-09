@@ -33,8 +33,8 @@ use tokio::process::Command;
 use crate::app_config::McpServer;
 
 // Package launchers such as npx/uvx may need time to prepare a cold start.
-const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
-const MAX_CONCURRENT_CHECKS: usize = 3;
+pub const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+pub const MAX_CONCURRENT_CHECKS: usize = 3;
 // Shared across batches: rows can be tested while another batch is still running.
 static CHECK_PERMITS: tokio::sync::Semaphore =
     tokio::sync::Semaphore::const_new(MAX_CONCURRENT_CHECKS);
@@ -81,7 +81,7 @@ pub fn start_checks(
     let (abort, registration) = AbortHandle::new_pair();
     BATCHES.lock_recover().insert(id.clone(), abort);
     let batch_id = id.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         let checks = async move {
             let mut results = stream::iter(servers.into_iter().map(|server| async move {
                 // Queueing here keeps the wait out of the per-server CHECK_TIMEOUT.
@@ -110,7 +110,7 @@ pub fn cancel_checks(batch_id: &str) {
     }
 }
 
-async fn check_server(value: serde_json::Value, timeout: Duration) -> ConnectivityStatus {
+pub async fn check_server(value: serde_json::Value, timeout: Duration) -> ConnectivityStatus {
     // Do not return/log transport errors: URLs, headers and process arguments may
     // contain credentials. The UI only needs the coarse status.
     let unauthorized = Arc::new(AtomicBool::new(false));
@@ -149,7 +149,7 @@ async fn connect(
                 // GUI launches can inherit only launchd's minimal PATH. The
                 // login-shell PATH is resolved once per process, off the executor.
                 let login_path =
-                    tokio::task::spawn_blocking(crate::commands::cached_login_shell_path)
+                    tokio::task::spawn_blocking(crate::tool_discovery::cached_login_shell_path)
                         .await
                         .ok()
                         .flatten();
@@ -260,7 +260,7 @@ fn apply_login_shell_path(command: &mut Command, login_path: Option<&str>, inher
     if let Some(login_path) = login_path {
         command.env(
             "PATH",
-            crate::commands::merge_path_segments(login_path, inherited),
+            crate::tool_discovery::merge_path_segments(login_path, inherited),
         );
     }
 }

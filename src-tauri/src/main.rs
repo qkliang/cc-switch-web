@@ -1,6 +1,8 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// 桌面（Tauri）入口；web 模式下二进制无意义，main 为空壳（真正的入口是 web-server）。
+#[cfg(feature = "desktop")]
 fn main() {
     #[cfg(target_os = "linux")]
     {
@@ -20,3 +22,6 @@ fn main() {
 
     cc_switch_lib::run();
 }
+
+#[cfg(not(feature = "desktop"))]
+fn main() {}

@@ -47,7 +47,7 @@ pub fn edition_for(settings: &crate::settings::AppSettings) -> QoderEdition {
         let language = settings
             .language
             .clone()
-            .unwrap_or_else(|| crate::tray::detect_system_tray_language().to_string());
+            .unwrap_or_else(|| crate::tray_shim::detect_system_tray_language().to_string());
         default_edition_for_language(&language)
     })
 }

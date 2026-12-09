@@ -112,7 +112,7 @@ fn absorb_then_login(
 ) -> Result<PreparedLogin, AppError> {
     let manager = manager.clone();
     std::thread::spawn(move || {
-        tauri::async_runtime::block_on(async move {
+        crate::rt::block_on(async move {
             let manager = manager.read().await;
             let mut absorbed_write_back = None;
             if let Some(live) = &live {
@@ -448,7 +448,7 @@ mod tests {
         let manager = std::sync::Arc::new(tokio::sync::RwLock::new(manager));
         let seeded = manager.clone();
         std::thread::spawn(move || {
-            tauri::async_runtime::block_on(async move {
+            crate::rt::block_on(async move {
                 seeded
                     .read()
                     .await

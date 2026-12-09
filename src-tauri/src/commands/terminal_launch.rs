@@ -2707,7 +2707,8 @@ fn launch_terminal_with_script(
 mod tests {
     use super::*;
     #[cfg(target_os = "windows")]
-    use crate::commands::misc::{decode_command_output, merge_path_segments_win};
+    use crate::commands::misc::decode_command_output;
+    use crate::tool_discovery::merge_path_segments_win;
 
     #[cfg(target_os = "windows")]
     #[test]

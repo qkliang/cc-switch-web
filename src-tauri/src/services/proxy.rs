@@ -13,7 +13,7 @@ use crate::proxy::types::*;
 use crate::store::{AppState, WeakAppState};
 use serde_json::{json, Value};
 use std::sync::{Arc, OnceLock, Weak};
-use tauri::Emitter;
+use crate::events::AppEventHandle;
 use tokio::sync::RwLock;
 
 use crate::live::project::claude::PROXY_TOKEN_PLACEHOLDER;
@@ -23,7 +23,7 @@ pub struct ProxyService {
     db: Arc<Database>,
     server: Arc<RwLock<Option<ProxyServer>>>,
     /// AppHandle，用于传递给 ProxyServer 以支持故障转移时的 UI 更新
-    app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
+    app_handle: Arc<RwLock<Option<crate::events::AppEventHandle>>>,
     /// AppState 弱引用：让故障转移路由写回在无桌面 AppHandle 时也能执行，且不形成强引用环
     app_state: Arc<OnceLock<WeakAppState>>,
     switch_locks: SwitchLockManager,
@@ -33,7 +33,7 @@ pub struct ProxyService {
 pub(crate) struct WeakProxyService {
     db: Weak<Database>,
     server: Weak<RwLock<Option<ProxyServer>>>,
-    app_handle: Weak<RwLock<Option<tauri::AppHandle>>>,
+    app_handle: Weak<RwLock<Option<crate::events::AppEventHandle>>>,
     app_state: Weak<OnceLock<WeakAppState>>,
     switch_locks: SwitchLockManager,
 }
@@ -93,13 +93,13 @@ impl ProxyService {
     }
 
     /// 设置 AppHandle（在应用初始化时调用）
-    pub fn set_app_handle(&self, handle: tauri::AppHandle) {
+    pub fn set_app_handle(&self, handle: crate::events::AppEventHandle) {
         futures::executor::block_on(async {
             *self.app_handle.write().await = Some(handle);
         });
     }
 
-    pub(crate) async fn lock_switch_for_app(
+    pub async fn lock_switch_for_app(
         &self,
         app_type: &str,
     ) -> tokio::sync::OwnedMutexGuard<()> {
@@ -123,7 +123,7 @@ impl ProxyService {
     /// 托盘在后台线程比对、变了才重建，这里不等它。
     async fn notify_tray(&self) {
         if let Some(handle) = self.app_handle.read().await.as_ref() {
-            crate::tray::schedule_tray_status_check(handle);
+            crate::tray_shim::schedule_tray_status_check(handle);
         }
     }
 
@@ -242,11 +242,8 @@ impl ProxyService {
     }
 
     pub(crate) async fn emit(&self, event: &str, payload: Value) {
-        if let Some(handle) = self.app_handle.read().await.as_ref() {
-            if let Err(error) = handle.emit(event, payload) {
-                log::warn!("发送事件 {event} 失败: {error}");
-            }
-        }
+        let handle = self.app_handle.read().await.clone();
+        crate::events::emit_opt(handle.as_ref(), event, payload);
     }
 
     async fn stop_server(&self) -> Result<(), String> {

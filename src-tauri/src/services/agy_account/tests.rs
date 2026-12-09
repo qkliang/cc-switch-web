@@ -121,8 +121,8 @@ mod switching {
         let (_dir, login, manager) = manager();
         let state = AppState::new(Arc::new(Database::memory().unwrap()));
         set_live(&login, &credential("alice", "a1"));
-        tauri::async_runtime::block_on(manager.import_current()).unwrap();
-        tauri::async_runtime::block_on(add(&manager, "bob"));
+        crate::rt::block_on(manager.import_current()).unwrap();
+        crate::rt::block_on(add(&manager, "bob"));
         state
             .db
             .save_provider(&AppType::Agy, &official_card("alice"))
@@ -131,10 +131,10 @@ mod switching {
         let mut card = official_card("bob");
         save_from_editor(&state, &manager, card.clone(), None).unwrap();
         assert_eq!(live_sub(&login).as_deref(), Some("bob"));
-        let status = tauri::async_runtime::block_on(manager.status()).unwrap();
+        let status = crate::rt::block_on(manager.status()).unwrap();
         assert_eq!(status.current_account_id.as_deref(), Some("bob"));
 
-        tauri::async_runtime::block_on(manager.switch_to("alice")).unwrap();
+        crate::rt::block_on(manager.switch_to("alice")).unwrap();
         card.name = "Renamed card".into();
         save_from_editor(&state, &manager, card.clone(), None).unwrap();
         assert_eq!(live_sub(&login).as_deref(), Some("alice"));
@@ -151,9 +151,9 @@ mod switching {
         let (_dir, login, manager) = manager();
         let state = AppState::new(Arc::new(Database::memory().unwrap()));
         set_live(&login, &credential("alice", "a1"));
-        tauri::async_runtime::block_on(manager.import_current()).unwrap();
-        tauri::async_runtime::block_on(add(&manager, "bob"));
-        tauri::async_runtime::block_on(add(&manager, "carol"));
+        crate::rt::block_on(manager.import_current()).unwrap();
+        crate::rt::block_on(add(&manager, "bob"));
+        crate::rt::block_on(add(&manager, "carol"));
 
         let alice = official_card("alice");
         save_from_editor(&state, &manager, alice.clone(), None).unwrap();
@@ -287,7 +287,7 @@ mod switching {
         let dir = tempfile::tempdir().unwrap();
         let manager =
             AgyAccountManager::with_login_store(dir.path().to_path_buf(), Arc::new(CancelUnlock));
-        tauri::async_runtime::block_on(add(&manager, "bob"));
+        crate::rt::block_on(add(&manager, "bob"));
         let state = AppState::new(Arc::new(Database::memory().unwrap()));
         state
             .db
@@ -437,7 +437,7 @@ mod switching {
         let (_dir, login, manager) = manager();
         let state = AppState::new(Arc::new(Database::memory().unwrap()));
         set_live(&login, &credential("alice", "a1"));
-        tauri::async_runtime::block_on(add(&manager, "bob"));
+        crate::rt::block_on(add(&manager, "bob"));
         *login.post_write_read_failures.lock().unwrap() = 1;
 
         let card = official_card("bob");
@@ -1641,8 +1641,8 @@ mod running_guard_and_scope {
         let _home = crate::test_support::TestHome::new();
         let (_dir, _desktop_dir, login, manager) = test_env();
         set_live(&login, &credential("alice", "a1"));
-        tauri::async_runtime::block_on(add(&manager, "bob"));
-        tauri::async_runtime::block_on(async {
+        crate::rt::block_on(add(&manager, "bob"));
+        crate::rt::block_on(async {
             manager
                 .store
                 .lock()

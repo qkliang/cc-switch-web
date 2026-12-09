@@ -1,4 +1,5 @@
 use super::*;
+use crate::tool_support::{brew_formula_from_path, brew_cask_from_path, is_brew_managed_path};
 
 pub(super) fn normalize_requested_tools(tools: &[String]) -> Vec<&'static str> {
     let set: std::collections::HashSet<&str> = tools.iter().map(|s| s.as_str()).collect();
@@ -691,45 +692,9 @@ pub(super) fn parent_dir(p: &str) -> String {
     }
 }
 
-/// 从 canonicalize 后的真身路径提取 Homebrew formula 名：
-/// `/opt/homebrew/Cellar/gemini-cli/0.13.0/...` → `Some("gemini-cli")`。
-/// 非 Cellar 路径（= 不是 formula，可能是 Homebrew 的 node 装的 npm 全局包）返回 None。
-/// 关键区分：formula 即便内部用 node，真身也落在 `Cellar/<formula>/` 下；而 Homebrew
-/// npm 全局包落在 `/opt/homebrew/lib/node_modules`（不含 Cellar）。两者升级命令不同。
-#[cfg(not(target_os = "windows"))]
-pub(super) fn brew_formula_from_path(real: &str) -> Option<String> {
-    brew_token_from_path(real, "Cellar")
-}
-
-/// 从 canonicalize 后的真身路径提取 Homebrew cask token：
-/// `/opt/homebrew/Caskroom/codex/0.146.0/bin/codex` → `Some("codex")`。
-/// 非 Caskroom 路径返回 None。Cask 是预编译二进制，不走 node；若误判成 Homebrew
-/// npm 全局包，会用 sibling `npm i -g` 覆盖 `/opt/homebrew/bin/<tool>` 并触发 EEXIST。
-#[cfg(not(target_os = "windows"))]
-pub(super) fn brew_cask_from_path(real: &str) -> Option<String> {
-    brew_token_from_path(real, "Caskroom")
-}
-
 /// Homebrew 安装目录形如 `<prefix>/{Cellar,Caskroom}/<token>/<version>/...`。
 /// 取出 `marker` 后的第一段作为 formula 名或 cask token；大小写不敏感，兼容
 /// `/usr/local/Caskroom`（Intel）与 `/opt/homebrew/Caskroom`（Apple Silicon）。
-#[cfg(not(target_os = "windows"))]
-fn brew_token_from_path(real: &str, marker: &str) -> Option<String> {
-    let mut segs = real.split('/');
-    while let Some(seg) = segs.next() {
-        if seg.eq_ignore_ascii_case(marker) {
-            return segs.next().filter(|s| !s.is_empty()).map(|s| s.to_string());
-        }
-    }
-    None
-}
-
-/// Cellar formula 或 Caskroom cask 都由 Homebrew 拥有，升级必须走 brew，
-/// 不能落到 sibling npm。任一命中即视为 brew-managed。
-#[cfg(not(target_os = "windows"))]
-pub(super) fn is_brew_managed_path(real: &str) -> bool {
-    brew_formula_from_path(real).is_some() || brew_cask_from_path(real).is_some()
-}
 
 /// xAI's native installer uses `~/.grok/bin` for its launchers and
 /// `~/.grok/downloads/grok-<platform>` for the downloaded binary. The launcher

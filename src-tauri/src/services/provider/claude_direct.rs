@@ -344,7 +344,7 @@ pub(crate) fn settle_tombstones() {
 }
 
 /// 启动时（补完上次没做完的操作之后）：上次退出或崩溃前没删的墓碑，等到有效期满接着删。
-pub(crate) fn resume_tombstone_sweep() {
+pub fn resume_tombstone_sweep() {
     let store = DeviceStore::for_device();
     let Some(marker) = read_marker(&store) else {
         return;

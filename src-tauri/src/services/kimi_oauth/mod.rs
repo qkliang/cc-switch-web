@@ -269,7 +269,7 @@ fn new_account(
 /// in CC Switch's language, so separate accounts sit next to it in the model
 /// picker as `Kimi 订阅 <nickname>`. Kimi only ships Chinese and English.
 fn subscription_label() -> String {
-    if matches!(crate::tray::tray_language().as_str(), "zh" | "zh-TW") {
+    if matches!(crate::tray_shim::tray_language().as_str(), "zh" | "zh-TW") {
         "Kimi 订阅".into()
     } else {
         "Kimi Subscription".into()

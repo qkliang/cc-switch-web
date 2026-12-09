@@ -75,7 +75,7 @@ import {
   COPILOT_PROVIDER_ID_MAX,
   normalizeCopilotProviderId,
 } from "@/config/copilotConfig";
-import { isLinux, isMac, isWindows } from "@/lib/platform";
+import { isLinux, isMac, isWindows, isNativeShell } from "@/lib/platform";
 import {
   APP_STORAGE_KEY,
   appPageBelongsTo,
@@ -237,6 +237,24 @@ const getInitialApp = (): AppId => {
 };
 
 function App() {
+  // Block browser access — only native-shell or dev mode allowed (web-server 模式
+  // 服务只监听回环地址；native-shell 加载时带 ?native=1)
+  if (!isNativeShell() && !import.meta.env.DEV) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-background text-foreground p-8">
+        <div className="text-center max-w-md">
+          <h1 className="text-2xl font-bold mb-4">CC Switch</h1>
+          <p className="text-muted-foreground mb-2">
+            CC Switch can only be opened via the desktop application.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Please use the CC Switch desktop application. Browser access is not
+            supported.
+          </p>
+        </div>
+      </div>
+    );
+  }
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { hasUpdate } = useUpdate();

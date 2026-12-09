@@ -1,5 +1,6 @@
 use crate::database::Database;
 use crate::proxy::providers::codex_oauth_auth::CodexOAuthManager;
+use crate::proxy::providers::copilot_auth::CopilotAuthManager;
 use crate::proxy::providers::xai_oauth_auth::XaiOAuthManager;
 use crate::services::{ProxyService, UsageCache};
 use std::sync::{Arc, Weak};
@@ -12,6 +13,7 @@ pub(crate) struct WeakAppState {
     usage_cache: Weak<UsageCache>,
     codex_oauth_manager: Weak<CodexOAuthManager>,
     xai_oauth_manager: Weak<tokio::sync::RwLock<XaiOAuthManager>>,
+    copilot_auth_manager: Weak<tokio::sync::RwLock<CopilotAuthManager>>,
 }
 
 impl WeakAppState {
@@ -21,6 +23,7 @@ impl WeakAppState {
             usage_cache: Arc::downgrade(&state.usage_cache),
             codex_oauth_manager: Arc::downgrade(&state.codex_oauth_manager),
             xai_oauth_manager: Arc::downgrade(&state.xai_oauth_manager),
+            copilot_auth_manager: Arc::downgrade(&state.copilot_auth_manager),
         }
     }
 
@@ -31,6 +34,7 @@ impl WeakAppState {
             usage_cache: self.usage_cache.upgrade()?,
             codex_oauth_manager: self.codex_oauth_manager.upgrade()?,
             xai_oauth_manager: self.xai_oauth_manager.upgrade()?,
+            copilot_auth_manager: self.copilot_auth_manager.upgrade()?,
         })
     }
 }
@@ -46,6 +50,9 @@ pub struct AppState {
     pub codex_oauth_manager: Arc<CodexOAuthManager>,
     /// 授权中心的 xAI 账号；切 Grok 官方卡时换 Grok CLI 登录也用这一个实例
     pub xai_oauth_manager: Arc<tokio::sync::RwLock<XaiOAuthManager>>,
+    /// GitHub Copilot 认证管理器（桌面经 Tauri managed state 共享同一实例，
+    /// web 模式由 proxy forwarder 直接从这里取）
+    pub copilot_auth_manager: Arc<tokio::sync::RwLock<CopilotAuthManager>>,
 }
 
 impl AppState {
@@ -56,6 +63,9 @@ impl AppState {
         let xai_oauth_manager = Arc::new(tokio::sync::RwLock::new(XaiOAuthManager::new(
             crate::config::get_app_config_dir(),
         )));
+        let copilot_auth_manager = Arc::new(tokio::sync::RwLock::new(
+            CopilotAuthManager::new(crate::config::get_app_config_dir()),
+        ));
         let proxy_service = ProxyService::new(db.clone());
 
         let state = Self {
@@ -64,6 +74,7 @@ impl AppState {
             usage_cache: Arc::new(UsageCache::new()),
             codex_oauth_manager,
             xai_oauth_manager,
+            copilot_auth_manager,
         };
         state.proxy_service.bind_app_state(&state);
         state

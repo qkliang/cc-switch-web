@@ -10,7 +10,7 @@ use crate::error::AppError;
 use crate::services::webdav_sync;
 use crate::settings::{self, WebDavSyncSettings, WebDavSyncStatus};
 
-pub(crate) struct WebDavAutoSync;
+pub struct WebDavAutoSync;
 
 static STATE: AutoSyncState = AutoSyncState::new();
 

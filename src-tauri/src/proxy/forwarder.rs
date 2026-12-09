@@ -42,7 +42,6 @@ use super::{
     },
     ProxyError,
 };
-use crate::commands::{CodexOAuthState, CopilotAuthState, XaiOAuthState};
 use crate::provider_kind::{is_copilot_url, ProviderKind};
 use crate::proxy::providers::copilot_auth::{CopilotAuthError, CopilotAuthManager};
 use crate::proxy::providers::copilot_model_map::{
@@ -67,6 +66,7 @@ use response_check::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
+#[cfg(feature = "desktop")]
 use tauri::Manager;
 use tokio::sync::RwLock;
 
@@ -174,7 +174,7 @@ pub struct RequestForwarder {
     /// 故障转移切换管理器
     failover_manager: Arc<FailoverSwitchManager>,
     /// AppHandle，用于发射事件和更新托盘
-    app_handle: Option<tauri::AppHandle>,
+    app_handle: Option<crate::events::AppEventHandle>,
     /// 请求开始时的"当前供应商 ID"（用于判断是否需要同步 UI/托盘）
     current_provider_id_at_start: String,
     route_revision: Option<u64>,
@@ -335,7 +335,7 @@ impl RequestForwarder {
         gemini_shadow: Arc<GeminiShadowStore>,
         codex_chat_history: Arc<CodexChatHistoryStore>,
         failover_manager: Arc<FailoverSwitchManager>,
-        app_handle: Option<tauri::AppHandle>,
+        app_handle: Option<crate::events::AppEventHandle>,
         current_provider_id_at_start: String,
         session_id: String,
         session_client_provided: bool,
@@ -439,7 +439,7 @@ impl RequestForwarder {
         if !self.privacy_filter.enabled {
             return;
         }
-        let language = crate::tray::tray_language();
+        let language = crate::tray_shim::tray_language();
         let placeholders = super::privacy_filter::Placeholders::for_language(&language);
         let count = super::privacy_filter::redact_request_body(
             body,
@@ -1563,12 +1563,14 @@ impl RequestForwarder {
                 .and_then(|meta| meta.managed_account_id_for("codex_oauth"))
             {
                 Some(local_account_id) => {
-                    let app_handle = self.app_handle.as_ref().ok_or_else(|| {
-                        ProxyError::AuthError("Codex OAuth 认证不可用（无 AppHandle）".to_string())
-                    })?;
-                    let codex_state = app_handle.state::<CodexOAuthState>();
+                    let app_state = self
+                        .failover_manager
+                        .headless_app_state()
+                        .ok_or_else(|| {
+                            ProxyError::AuthError("Codex OAuth 认证不可用（无应用状态）".to_string())
+                        })?;
+                    let codex_state = &app_state.codex_oauth_manager;
                     let chatgpt_account_id = codex_state
-                        .0
                         .chatgpt_account_id_for_account(&local_account_id)
                         .await
                         .map_err(|error| {

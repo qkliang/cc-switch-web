@@ -247,7 +247,7 @@ pub fn validate_marketplace_source(source: &str) -> Result<String, String> {
     if source.is_empty()
         || source.len() > MAX_SOURCE_LEN
         || source.starts_with('-')
-        || !crate::commands::is_safe_tool_command_arg(source)
+        || !crate::tool_process::is_safe_tool_command_arg(source)
     {
         return Err(format!("Invalid marketplace source: {source}"));
     }
@@ -328,7 +328,7 @@ fn cli_context(app: PluginApp) -> (Vec<(&'static str, String)>, PathBuf) {
             // 目录单独交给启动器转换为 --gemini_dir，不经过插件参数的安全字面量校验。
             let root = crate::agy_config::agy_root_dir();
             let env = vec![(
-                crate::commands::AGY_CONFIG_DIR_ENV,
+                crate::tool_process::AGY_CONFIG_DIR_ENV,
                 root.to_string_lossy().into_owned(),
             )];
             (crate::agy_config::agy_dir(), env)
@@ -379,9 +379,9 @@ fn run_cli(app: PluginApp, args: &[&str], timeout: Duration) -> Result<CliOutput
     // 预检和真正运行共用一份超时
     let started = std::time::Instant::now();
     let working_dir = prepare_working_dir(dir, || {
-        crate::commands::locate_detected_tool(tool, timeout).map_err(not_installed)
+        crate::tool_process::locate_detected_tool(tool, timeout).map_err(not_installed)
     })?;
-    let output = crate::commands::run_detected_tool_command_with_timeout(
+    let output = crate::tool_process::run_detected_tool_command_with_timeout(
         tool,
         args,
         Some(timeout.saturating_sub(started.elapsed())),
@@ -395,8 +395,8 @@ fn run_cli(app: PluginApp, args: &[&str], timeout: Duration) -> Result<CliOutput
     }
     Ok(CliOutput {
         success: output.status.success(),
-        stdout: crate::commands::decode_command_output(&output.stdout),
-        stderr: crate::commands::decode_command_output(&output.stderr),
+        stdout: crate::tool_process::decode_command_output(&output.stdout),
+        stderr: crate::tool_process::decode_command_output(&output.stderr),
     })
 }
 
@@ -2045,7 +2045,7 @@ enabled = false
         let (env, _) = cli_context(PluginApp::Agy);
         let directory = env
             .iter()
-            .find(|(key, _)| *key == crate::commands::AGY_CONFIG_DIR_ENV)
+            .find(|(key, _)| *key == crate::tool_process::AGY_CONFIG_DIR_ENV)
             .expect("plugin CLI must receive the same root as configuration writes")
             .1
             .as_str();

@@ -10,7 +10,7 @@ use crate::error::AppError;
 use crate::services::s3_sync;
 use crate::settings::{self, S3SyncSettings, WebDavSyncStatus};
 
-pub(crate) struct S3AutoSync;
+pub struct S3AutoSync;
 
 static STATE: AutoSyncState = AutoSyncState::new();
 

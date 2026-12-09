@@ -10,7 +10,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Runtime};
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::mpsc::{channel, Receiver, Sender};
 
@@ -53,6 +52,26 @@ impl AutoSyncState {
             suppress_depth: AtomicUsize::new(0),
         }
     }
+}
+
+/// 桌面/Web 双模式的事件出口：桌面转发 Tauri emit，Web 模式传 `()`（no-op）。
+pub trait SyncEventSink: Send + Sync + 'static {
+    fn emit_status(&self, event: &'static str, payload: Value);
+}
+
+#[cfg(feature = "desktop")]
+impl<R: tauri::Runtime> SyncEventSink for tauri::AppHandle<R> {
+    fn emit_status(&self, event: &'static str, payload: Value) {
+        use tauri::Emitter;
+        if let Err(err) = tauri::Emitter::emit(self, event, payload) {
+            log::debug!("failed to emit sync status update event: {err}");
+        }
+    }
+}
+
+#[cfg(not(feature = "desktop"))]
+impl SyncEventSink for () {
+    fn emit_status(&self, _event: &'static str, _payload: Value) {}
 }
 
 /// While alive, DB changes don't queue an auto upload for backend `B`.
@@ -108,8 +127,8 @@ fn persist_auto_sync_error<B: AutoSyncBackend>(settings: &mut B::Settings, error
     let _ = B::store_status(status.clone());
 }
 
-fn emit_auto_sync_status_updated<B: AutoSyncBackend, R: Runtime>(
-    app: &AppHandle<R>,
+fn emit_auto_sync_status_updated<B: AutoSyncBackend, S: SyncEventSink>(
+    sink: &S,
     status: &str,
     error: Option<&str>,
 ) {
@@ -125,17 +144,12 @@ fn emit_auto_sync_status_updated<B: AutoSyncBackend, R: Runtime>(
         }),
     };
 
-    if let Err(err) = app.emit(B::STATUS_EVENT, payload) {
-        log::debug!(
-            "[{}] failed to emit sync status update event: {err}",
-            B::NAME
-        );
-    }
+    sink.emit_status(B::STATUS_EVENT, payload);
 }
 
-async fn run_auto_sync_upload<B: AutoSyncBackend, R: Runtime>(
+async fn run_auto_sync_upload<B: AutoSyncBackend, S: SyncEventSink>(
     db: &Database,
-    app: &AppHandle<R>,
+    sink: &S,
 ) -> Result<(), AppError> {
     if load_if_auto_sync::<B>().is_none() {
         return Ok(());
@@ -156,12 +170,12 @@ async fn run_auto_sync_upload<B: AutoSyncBackend, R: Runtime>(
     };
     match result {
         Ok(_) => {
-            emit_auto_sync_status_updated::<B, R>(app, "success", None);
+            emit_auto_sync_status_updated::<B, S>(sink, "success", None);
             Ok(())
         }
         Err(err) => {
             persist_auto_sync_error::<B>(&mut sync_settings, &err);
-            emit_auto_sync_status_updated::<B, R>(app, "error", Some(&err.to_string()));
+            emit_auto_sync_status_updated::<B, S>(sink, "error", Some(&err.to_string()));
             Err(err)
         }
     }
@@ -180,7 +194,7 @@ pub fn notify_db_changed<B: AutoSyncBackend>(table: &str) {
     let _ = enqueue_change_signal(tx, table);
 }
 
-pub fn start_worker<B: AutoSyncBackend>(db: Arc<Database>, app: AppHandle) {
+pub fn start_worker<B: AutoSyncBackend, S: SyncEventSink>(db: Arc<Database>, sink: S) {
     if B::state().tx.get().is_some() {
         return;
     }
@@ -191,15 +205,15 @@ pub fn start_worker<B: AutoSyncBackend>(db: Arc<Database>, app: AppHandle) {
         return;
     }
 
-    tauri::async_runtime::spawn(async move {
-        run_worker_loop::<B, _>(db, rx, app).await;
+    crate::rt::spawn(async move {
+        run_worker_loop::<B, _>(db, rx, sink).await;
     });
 }
 
-async fn run_worker_loop<B: AutoSyncBackend, R: Runtime>(
+async fn run_worker_loop<B: AutoSyncBackend, S: SyncEventSink>(
     db: Arc<Database>,
     mut rx: Receiver<String>,
-    app: AppHandle<R>,
+    sink: S,
 ) {
     while let Some(first_table) = rx.recv().await {
         let started_at = Instant::now();
@@ -220,7 +234,7 @@ async fn run_worker_loop<B: AutoSyncBackend, R: Runtime>(
             B::NAME
         );
 
-        if let Err(err) = run_auto_sync_upload::<B, R>(&db, &app).await {
+        if let Err(err) = run_auto_sync_upload::<B, S>(&db, &sink).await {
             log::warn!("[{}][AutoSync] Upload failed: {err}", B::NAME);
         }
     }

@@ -1,8 +1,66 @@
 //! Live tokens for managed-account providers (GitHub Copilot, Codex OAuth, xAI OAuth).
 
 use super::*;
+#[cfg(feature = "desktop")]
+use crate::commands::{CodexOAuthState, XaiOAuthState};
 
 impl RequestForwarder {
+    /// Codex OAuth 管理器：优先取 headless AppState（web 模式），桌面模式回退
+    /// 到 Tauri managed state。
+    #[cfg(feature = "desktop")]
+    fn codex_oauth_manager(&self) -> Result<Arc<crate::proxy::providers::codex_oauth_auth::CodexOAuthManager>, ProxyError> {
+        if let Some(state) = self.failover_manager.headless_app_state() {
+            return Ok(state.codex_oauth_manager.clone());
+        }
+        if let Some(app) = &self.app_handle {
+            return Ok(app.state::<CodexOAuthState>().0.clone());
+        }
+        Err(ProxyError::AuthError(
+            "Codex OAuth 认证不可用（无 AppHandle）".to_string(),
+        ))
+    }
+
+    #[cfg(not(feature = "desktop"))]
+    fn codex_oauth_manager(&self) -> Result<Arc<crate::proxy::providers::codex_oauth_auth::CodexOAuthManager>, ProxyError> {
+        self.failover_manager
+            .headless_app_state()
+            .map(|state| state.codex_oauth_manager.clone())
+            .ok_or_else(|| {
+                ProxyError::AuthError("Codex OAuth 认证不可用（无 AppState）".to_string())
+            })
+    }
+
+    /// xAI OAuth 管理器：优先取 headless AppState（web 模式），桌面模式回退
+    /// 到 Tauri managed state。
+    #[cfg(feature = "desktop")]
+    fn xai_oauth_manager(
+        &self,
+    ) -> Result<Arc<tokio::sync::RwLock<crate::proxy::providers::xai_oauth_auth::XaiOAuthManager>>, ProxyError>
+    {
+        if let Some(state) = self.failover_manager.headless_app_state() {
+            return Ok(state.xai_oauth_manager.clone());
+        }
+        if let Some(app) = &self.app_handle {
+            return Ok(app.state::<XaiOAuthState>().0.clone());
+        }
+        Err(ProxyError::AuthError(
+            "xAI OAuth 认证不可用（无 AppHandle）".to_string(),
+        ))
+    }
+
+    #[cfg(not(feature = "desktop"))]
+    fn xai_oauth_manager(
+        &self,
+    ) -> Result<Arc<tokio::sync::RwLock<crate::proxy::providers::xai_oauth_auth::XaiOAuthManager>>, ProxyError>
+    {
+        self.failover_manager
+            .headless_app_state()
+            .map(|state| state.xai_oauth_manager.clone())
+            .ok_or_else(|| {
+                ProxyError::AuthError("xAI OAuth 认证不可用（无 AppState）".to_string())
+            })
+    }
+
     /// Live token for the GitHub Copilot account bound in `provider.meta`
     /// (the first signed-in account when none is bound).
     pub(super) async fn copilot_access_token(
@@ -62,14 +120,7 @@ impl RequestForwarder {
         &self,
         provider: &Provider,
     ) -> Result<(String, Option<String>), ProxyError> {
-        let Some(app_handle) = &self.app_handle else {
-            log::error!("[CodexOAuth] AppHandle 不可用");
-            return Err(ProxyError::AuthError(
-                "Codex OAuth 认证不可用（无 AppHandle）".to_string(),
-            ));
-        };
-        let codex_state = app_handle.state::<CodexOAuthState>();
-        let codex_auth = &codex_state.0;
+        let codex_auth = self.codex_oauth_manager()?;
 
         // 从 provider.meta 获取关联的 ChatGPT 账号 ID
         let account_id = provider
@@ -128,13 +179,8 @@ impl RequestForwarder {
         &self,
         provider: &Provider,
     ) -> Result<String, ProxyError> {
-        let Some(app_handle) = &self.app_handle else {
-            return Err(ProxyError::AuthError(
-                "xAI OAuth 认证不可用（无 AppHandle）".to_string(),
-            ));
-        };
-        let xai_state = app_handle.state::<XaiOAuthState>();
-        let xai_auth: tokio::sync::RwLockReadGuard<'_, XaiOAuthManager> = xai_state.0.read().await;
+        let xai_manager = self.xai_oauth_manager()?;
+        let xai_auth: tokio::sync::RwLockReadGuard<'_, XaiOAuthManager> = xai_manager.read().await;
         let account_id = provider
             .meta
             .as_ref()

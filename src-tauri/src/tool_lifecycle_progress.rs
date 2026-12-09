@@ -49,6 +49,7 @@ pub(super) struct ToolLifecycleProgress {
 }
 
 impl ToolLifecycleProgress {
+    #[cfg(feature = "desktop")]
     pub fn from_app<R: tauri::Runtime>(app: tauri::AppHandle<R>, tools: &[&str]) -> Self {
         use tauri::Emitter;
         Self::with_sink(
@@ -183,7 +184,7 @@ fn offer_line(bytes: &[u8], progress: &ToolLifecycleProgress, throttle: &LineThr
     if bytes.is_empty() {
         return;
     }
-    if let Some(line) = clean_progress_line(&super::decode_command_output(bytes)) {
+    if let Some(line) = clean_progress_line(&crate::tool_process::decode_command_output(bytes)) {
         throttle.offer(line, progress);
     }
 }
@@ -299,6 +300,8 @@ mod tests {
 
     #[test]
     fn from_app_emits_events_listeners_receive() {
+        #[cfg(feature = "desktop")]
+        {
         use tauri::Listener;
         let app = tauri::test::mock_app();
         let received = Arc::new(Mutex::new(Vec::new()));
@@ -319,6 +322,7 @@ mod tests {
                 r#"{"tools":["gemini"],"stage":"output","line":"added 1 package"}"#,
             ]
         );
+        }
     }
 
     #[test]

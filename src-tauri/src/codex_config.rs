@@ -2143,12 +2143,12 @@ fn codex_cli_command(candidate: &Path, args: &[&str], login_path: Option<&str>) 
     {
         let inherited = std::env::var("PATH").unwrap_or_default();
         let mut path = match login_path {
-            Some(login_path) => crate::commands::merge_path_segments(login_path, &inherited),
+            Some(login_path) => crate::tool_discovery::merge_path_segments(login_path, &inherited),
             None => inherited,
         };
         // 裸名 `codex` 没有目录，不补。
         if let Some(dir) = candidate.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-            path = crate::commands::merge_path_segments(&dir.to_string_lossy(), &path);
+            path = crate::tool_discovery::merge_path_segments(&dir.to_string_lossy(), &path);
         }
         command.env("PATH", path);
     }
@@ -2301,7 +2301,7 @@ impl std::fmt::Display for CodexBundledModelsError {
 /// 那个二进制一致。不能用不带 `--bundled` 的版本：那会读到 CC Switch 自己写的目录。
 pub(crate) fn load_codex_bundled_models() -> Result<Vec<Value>, CodexBundledModelsError> {
     #[cfg(not(target_os = "windows"))]
-    let login_path = crate::commands::cached_login_shell_path();
+    let login_path = crate::tool_discovery::cached_login_shell_path();
     #[cfg(target_os = "windows")]
     let login_path: Option<String> = None;
     first_bundled_catalog(codex_cli_candidates(), login_path.as_deref(), |catalog| {

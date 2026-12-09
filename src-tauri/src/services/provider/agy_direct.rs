@@ -63,7 +63,7 @@ pub(crate) fn bound_account_id(provider: &Provider) -> Option<String> {
 ///
 /// `editor` 有值时（编辑器底部显示了 `config.json`）先拆开：行去掉显示用的 `config.json`，
 /// 用户改过的全局设置写进 live；是当前卡时和关键字段在同一次写入里提交。
-pub(crate) fn save_from_editor(
+pub fn save_from_editor(
     state: &AppState,
     accounts: &AgyAccountManager,
     mut provider: Provider,
@@ -105,7 +105,7 @@ pub(crate) fn save_from_editor(
         state.db.save_provider(&app, &provider)?;
         let written = (|| {
             if binding_changed && is_current {
-                tauri::async_runtime::block_on(switch_to_bound_account(accounts, &provider))?;
+                crate::rt::block_on(switch_to_bound_account(accounts, &provider))?;
             }
             write_edits(&state.db, &edits)?;
             futures::executor::block_on(crate::mode::controller::resync_saved_row_locked(
@@ -136,7 +136,7 @@ pub(crate) fn save_from_editor(
     state.db.save_provider(&app, &provider)?;
     let written = (|| {
         if binding_changed {
-            tauri::async_runtime::block_on(switch_to_bound_account(accounts, &provider))?;
+            crate::rt::block_on(switch_to_bound_account(accounts, &provider))?;
         }
         if is_current {
             write_with_edits(&state.db, previous.as_ref(), &provider, None, &edits)?;
@@ -168,7 +168,7 @@ pub(crate) fn switch(
         return switch_route(state, &target);
     }
     if let Some(accounts) = accounts {
-        tauri::async_runtime::block_on(switch_to_bound_account(accounts, &target))?;
+        crate::rt::block_on(switch_to_bound_account(accounts, &target))?;
     }
     let previous =
         crate::mode::current::provider_for(&state.db, &app, crate::mode::current::Purpose::Direct)?
@@ -220,7 +220,7 @@ fn switch_route(state: &AppState, target: &Provider) -> Result<SwitchResult, App
 }
 
 /// 命令层的切换：拿着 agy 的切换锁，官方卡先换授权中心绑定的账号。
-pub(crate) fn switch_with_login(
+pub fn switch_with_login(
     state: &AppState,
     accounts: &AgyAccountManager,
     id: &str,
@@ -256,7 +256,7 @@ pub(crate) fn switch_account(
             }
         }
     }
-    tauri::async_runtime::block_on(accounts.switch_to(account_id))?;
+    crate::rt::block_on(accounts.switch_to(account_id))?;
     Ok(false)
 }
 
@@ -376,7 +376,7 @@ pub(crate) fn run(
 }
 
 /// 用授权中心的同一套切换逻辑，写入并核对 agy 的实际登录。
-pub(crate) async fn switch_to_bound_account(
+pub async fn switch_to_bound_account(
     accounts: &AgyAccountManager,
     provider: &Provider,
 ) -> Result<(), AppError> {
@@ -678,7 +678,7 @@ pub(crate) fn terminal_launch(provider: &Provider) -> Result<agy_config::AgyLaun
 
 /// 会话页的恢复命令如果指向某张 Key 卡的私有目录，返回那张卡和会话 ID，好按「打开终端」
 /// 的方式补上 Key 再恢复。认不出（官方登录会话、卡已删除）时返回 `None`，照原命令执行。
-pub(crate) fn key_resume_target(
+pub fn key_resume_target(
     db: &Database,
     command: &str,
 ) -> Result<Option<(Provider, String)>, AppError> {
@@ -702,7 +702,7 @@ pub(crate) fn key_resume_target(
 /// 启动时调用：撤掉 #8268 测试版装的包装脚本、`env` 文件和 shell PATH 片段，以及它写进
 /// 真实 `settings.json` 的 `modelProvider`，让直接敲 `agy` 回到官方登录。模型不动。没有旧
 /// 现场时什么都不做。
-pub(crate) fn migrate_legacy_launcher(db: &Database) -> Result<(), AppError> {
+pub fn migrate_legacy_launcher(db: &Database) -> Result<(), AppError> {
     if agy_config::remove_legacy_launcher()? {
         agy_config::release_model_provider(db)?;
     }

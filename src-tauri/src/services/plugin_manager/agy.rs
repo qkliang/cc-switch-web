@@ -292,7 +292,7 @@ async fn fetch_catalog() -> Result<Vec<PluginEntry>, String> {
 }
 
 pub(super) fn list_catalog() -> Result<Vec<PluginEntry>, String> {
-    tauri::async_runtime::block_on(fetch_catalog())
+    crate::rt::block_on(fetch_catalog())
 }
 
 // ───────────────────────────── 安装与更新 ─────────────────────────────
@@ -367,7 +367,7 @@ fn catalog_url_for_marketplace(marketplace: &str) -> Option<&'static str> {
 
 fn fetch_remote_version(marketplace: &str, name: &str) -> Option<String> {
     let url = catalog_url_for_marketplace(marketplace)?;
-    match tauri::async_runtime::block_on(fetch_marketplace(url, marketplace)) {
+    match crate::rt::block_on(fetch_marketplace(url, marketplace)) {
         Ok(entries) => entries
             .into_iter()
             .find(|entry| entry.name == name)

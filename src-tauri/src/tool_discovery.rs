@@ -1,4 +1,16 @@
-use super::*;
+use indexmap::IndexSet;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
+use regex::Regex;
+use crate::tool_process::{
+    CommandDeadline, decode_command_output, isolate_child_process_group, is_safe_tool_command_arg,
+    wait_child_output,
+};
+use crate::tool_support::{default_flag_for_shell, is_valid_shell, last_lines};
+use crate::tool_version::{
+    ShellProbe, NOT_INSTALLED, extract_version, launch_failure_detail, silent_version_probe_detail,
+};
 
 fn push_unique_path(paths: &mut IndexSet<std::path::PathBuf>, path: std::path::PathBuf) {
     if path.as_os_str().is_empty() {
@@ -253,7 +265,7 @@ fn shadowed_by_pathext_sibling(path: &Path, pathext: Option<&str>) -> bool {
 }
 
 pub(super) fn tool_executable_candidates(tool: &str, dir: &Path) -> Vec<std::path::PathBuf> {
-    let tool = super::tool_executable(tool);
+    let tool = tool_executable(tool);
     #[cfg(target_os = "windows")]
     {
         let extensionless = dir.join(tool);
@@ -1309,7 +1321,7 @@ pub(super) fn resolve_path_default_entry(
     tool: &str,
     deadline: Option<CommandDeadline>,
 ) -> Result<Option<ResolvedPathDefault>, String> {
-    let tool = super::tool_executable(tool);
+    let tool = tool_executable(tool);
     use std::process::{Command, Stdio};
 
     let shell = std::env::var("SHELL")
@@ -1390,7 +1402,7 @@ pub(super) fn resolve_path_default_entry(
     tool: &str,
     deadline: Option<CommandDeadline>,
 ) -> Result<Option<ResolvedPathDefault>, String> {
-    let tool = super::tool_executable(tool);
+    let tool = tool_executable(tool);
     // Restrict `where` to the merged effective PATH. A bare `where {tool}` also
     // searches the current directory first, which would let a project-local
     // `codex.cmd` be executed by a passive version check. The `$PATH:pattern`
@@ -1842,6 +1854,259 @@ fn mise_shim_target(
     let raw = decode_command_output(&out.stdout);
     let target = std::path::PathBuf::from(first_abs_path_line(&raw)?);
     target.is_file().then_some(target)
+}
+
+/// 工具 ID 对应的可执行文件名。Qoder 的 `qoder` / `qodercn` 是和 IDE 共用的分发器，
+/// 探测版本、定位、升级都看 CLI 本体，免得把只装了 IDE 当成装了 CLI。
+pub(crate) fn tool_executable(tool: &str) -> &str {
+    match tool {
+        "qoder" => "qodercli",
+        "qodercn" => "qoderclicn",
+        _ => tool,
+    }
+}
+
+
+/// 「应用」页管理的一个 CLI 工具。新增工具只在 `TOOLS` 里加一项。
+pub(crate) struct ToolSpec {
+    pub(crate) id: &'static str,
+    pub(crate) display_name: &'static str,
+    /// npm 上的包名：版本检查、Node 要求检查、锚定升级与卸载都读它。
+    /// hermes 走自己的 CLI/installer，agy 不在 npm。
+    pub(crate) npm_package: Option<&'static str>,
+    /// `npm i -g` 能否装上它。omp 的入口是 bun 脚本，npm 装上也跑不起来。
+    pub(crate) npm_installable: bool,
+    /// `npm i -g` 时须追加的参数（前导空格已含），静态安装命令和锚定到某处 npm 的
+    /// 升级命令共用。
+    ///
+    /// Claude Code / OpenCode 的 postinstall 把平台 optional dependency 中的原生程序放到
+    /// bin/claude.exe / bin/opencode.exe。npm 12 拦截该脚本时会留下文本占位文件，
+    /// Windows 执行后报“与 Windows 版本不兼容”。
+    /// Grok Build 的 bin/grok 是 node launcher，postinstall 才把 optional dependency 里的
+    /// 平台二进制解到 `~/.grok/bin/grok-<version>` 并 relink `grok`；被拦后 launcher 只要见到
+    /// `~/.grok/bin/grok` 就直接运行它、不比对版本，于是 npm 升级 exit 0 却仍跑旧版。
+    /// MiniMax Code 依赖 better-sqlite3 的安装脚本：npm 12 默认拦截依赖的 install 脚本，
+    /// 只放行 `--allow-scripts` 列出的包（按注册表包名匹配），被拦后 SQLite 不可用；
+    /// `--ignore-scripts=false` / `--include=optional` 抵消用户 npmrc 里的相反设置。
+    /// npm 10/11 上这串参数无副作用（实测 exit 0、脚本照常执行）。整段 `--allow-scripts=…`
+    /// 加双引号：逗号在 PowerShell 里会被当成数组分隔符，bash/cmd 都会剥掉这层引号。
+    pub(crate) npm_install_args: &'static str,
+    /// 工具自带的升级子命令。
+    ///
+    /// `omp update` 自己识别 brew / mise / nix / bun / npm / 预编译二进制并照原渠道升级，
+    /// 非 TTY 下不询问，失败退出码非 0；Nix 安装它只打印提示就 exit 0，见
+    /// `anchored_command_from_paths` 的 Nix 门控。
+    /// MiniMax Code 虽有 `mcode update`，却刻意不填：它在 stdin/stdout 非 TTY 时只打印
+    /// "No interactive confirmation is available" 就 exit 0、并不安装。静默 lifecycle 的
+    /// `cmd.output()` 正是非 TTY，填上会让 `mcode update || <fallback>` 的兜底永不触发。
+    pub(crate) official_update_args: Option<&'static str>,
+    /// 该工具在 npm 上的预发布通道 tag(靠前者优先)。仅当本地版本已**严格领先**
+    /// `latest` 时才会被补查 —— 让主动在抢先通道的用户(如走 Claude Code 的 `next`)
+    /// 看到与所在通道对齐的"最新版本",同时绝不把稳定通道用户暴露给预发布版。
+    /// 空切片表示该工具只看 `latest`、不补查。
+    ///
+    /// 为何不通用覆盖所有工具:各家预发布 tag 命名互不统一(codex=alpha/beta/native、
+    /// gemini=nightly/preview、openclaw=alpha/beta),且 codex 的 beta/native 是
+    /// `0.1.x` 时间戳式版本、gemini 有误发的 `false` tag —— 这些脏值虽会被
+    /// `pick_latest_version` 的版本比较挡掉,但维护成本与误报风险不值当,故暂只为
+    /// Claude Code 启用。
+    pub(crate) npm_prerelease_tags: &'static [&'static str],
+}
+
+impl ToolSpec {
+    const fn npm(id: &'static str, display_name: &'static str, package: &'static str) -> Self {
+        Self {
+            npm_package: Some(package),
+            ..Self::not_on_npm(id, display_name)
+        }
+    }
+
+    const fn not_on_npm(id: &'static str, display_name: &'static str) -> Self {
+        Self {
+            id,
+            display_name,
+            npm_package: None,
+            npm_installable: true,
+            npm_install_args: "",
+            official_update_args: None,
+            npm_prerelease_tags: &[],
+        }
+    }
+
+    const fn npm_install_args(mut self, args: &'static str) -> Self {
+        self.npm_install_args = args;
+        self
+    }
+
+    const fn not_npm_installable(mut self) -> Self {
+        self.npm_installable = false;
+        self
+    }
+
+    const fn official_update(mut self, args: &'static str) -> Self {
+        self.official_update_args = Some(args);
+        self
+    }
+
+    const fn npm_prerelease(mut self, tags: &'static [&'static str]) -> Self {
+        self.npm_prerelease_tags = tags;
+        self
+    }
+
+    pub(crate) fn npm_install_command(&self) -> Option<String> {
+        let package = self.npm_package.filter(|_| self.npm_installable)?;
+        Some(format!(
+            "npm i -g {package}@latest{}",
+            self.npm_install_args
+        ))
+    }
+}
+
+/// 不认识的工具名：没有 npm 包、没有自升级命令。
+pub(crate) static UNKNOWN_TOOL: ToolSpec = ToolSpec::not_on_npm("", "Unknown");
+
+/// 顺序即「应用」页与批量安装 / 升级的顺序。
+pub(crate) static TOOLS: [ToolSpec; 17] = [
+    ToolSpec::npm("claude", "Claude Code", "@anthropic-ai/claude-code")
+        .npm_install_args(
+            " --ignore-scripts=false --include=optional --allow-scripts=@anthropic-ai/claude-code",
+        )
+        .official_update("update")
+        .npm_prerelease(&["next"]),
+    ToolSpec::npm("codex", "Codex", "@openai/codex").official_update("update"),
+    ToolSpec::npm("gemini", "Gemini CLI", "@google/gemini-cli"),
+    ToolSpec::npm("grok", "Grok Build", "@xai-official/grok")
+        .npm_install_args(
+            " --ignore-scripts=false --include=optional --allow-scripts=@xai-official/grok",
+        )
+        .official_update("update"),
+    ToolSpec::npm("opencode", "OpenCode", "opencode-ai")
+        .npm_install_args(" --ignore-scripts=false --include=optional --allow-scripts=opencode-ai")
+        .official_update("upgrade"),
+    ToolSpec::npm("openclaw", "OpenClaw", "openclaw").official_update("update --yes"),
+    ToolSpec::not_on_npm("hermes", "Hermes").official_update("update"),
+    ToolSpec::npm("pi", "Pi", "@earendil-works/pi-coding-agent").official_update("update"),
+    ToolSpec::npm("mcode", "MiniMax Code", "@minimax-ai/code").npm_install_args(
+        " --ignore-scripts=false --include=optional \"--allow-scripts=@minimax-ai/code,better-sqlite3\"",
+    ),
+    ToolSpec::npm("kimi", "Kimi Code", "@moonshot-ai/kimi-code").official_update("upgrade --yes"),
+    ToolSpec::npm("dsh", "DeepSeek Harness", "@deepseek-ai/dsh").npm_install_args(" --engine-strict"),
+    ToolSpec::not_on_npm("agy", "Antigravity CLI").official_update("update"),
+    ToolSpec::npm("omp", "Oh My Pi", "@oh-my-pi/pi-coding-agent")
+        .not_npm_installable()
+        .official_update("update"),
+    ToolSpec::npm("copilot", "GitHub Copilot CLI", "@github/copilot"),
+    // `codebuddy update` 无交互确认：按自身安装方式升级（npm 会用 `--prefix` 钉在正在运行的
+    // 那份上，pnpm/bun 各用自己的命令，原生版走官方 installer），装完核对版本；失败或认不出
+    // 安装方式（会提示手动 `npm install -g`）时 exit 1，由 `|| <npm fallback>` 兜底。
+    // 依赖没有 install 脚本，npm 12 不需要 `--allow-scripts`。
+    ToolSpec::npm("codebuddy", "CodeBuddy", "@tencent-ai/codebuddy-code")
+        .official_update("update"),
+    // Qoder CLI 国际版 / 国内版是两个不同的 CLI（`qodercli` / `qoderclicn`），同一个应用按
+    // `qoderEdition` 只管其中一个。新装走官方原生 installer；旧的 npm 安装照常锚定升级。
+    ToolSpec::npm("qoder", "Qoder CLI", "@qoder-ai/qodercli").official_update("update"),
+    ToolSpec::npm("qodercn", "Qoder CLI CN", "@qodercn-ai/qoderclicn").official_update("update"),
+];
+
+pub(crate) fn known_tool(id: &str) -> Option<&'static ToolSpec> {
+    TOOLS.iter().find(|tool| tool.id == id)
+}
+
+pub(crate) fn tool_spec(id: &str) -> &'static ToolSpec {
+    known_tool(id).unwrap_or(&UNKNOWN_TOOL)
+}
+
+
+/// The "effective PATH" used for CLI detection and lifecycle commands. On Windows
+/// the inherited process PATH can be incomplete — most notably after an in-app self-update,
+/// where the MSI/WiX-auto-launched process inherits only the machine-level PATH
+/// and drops the user-level PATH (see #6061). Any CLI installed in a user-PATH
+/// location (winget Claude `%LOCALAPPDATA%\Programs\claude`, the standalone
+/// Codex installer `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, a custom npm
+/// prefix `D:\npm-global`, …) then reads as "not installed".
+///
+/// Reconstruct the effective PATH by merging the process PATH with the machine
+/// and user registry PATH values (`REG_EXPAND_SZ` expanded), so detection sees
+/// the same installations a freshly logged-in shell would — regardless of how
+/// the current process was launched. Process entries are kept first (a runtime
+/// override wins); registry entries fill whatever the process is missing;
+/// duplicates are removed.
+///
+/// See `env_checker::check_system_env` for the same set of registry keys; here
+/// referenced variables also fall back to these keys if absent from the process.
+///
+/// fnm's default Node alias is appended last (see `fnm_default_alias_dir_candidates`),
+/// so a Node that only exists in `fnm env` shells is still visible, while every
+/// explicit PATH entry keeps precedence.
+#[cfg(target_os = "windows")]
+pub(crate) fn effective_path_string() -> String {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    use winreg::RegKey;
+
+    let process = std::env::var_os("PATH")
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let user = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey("Environment")
+        .and_then(|k| k.get_value::<String, &str>("Path"))
+        .map(|raw| expand_env_chars(&raw))
+        .unwrap_or_default();
+    let machine = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey("SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment")
+        .and_then(|k| k.get_value::<String, &str>("Path"))
+        .map(|raw| expand_env_chars(&raw))
+        .unwrap_or_default();
+    let fnm = fnm_default_alias_dir_candidates(
+        std::env::var_os("FNM_DIR"),
+        &crate::config::get_home_dir(),
+        dirs::data_dir(),
+    )
+    .into_iter()
+    .filter(|dir| dir.is_dir())
+    .map(|dir| dir.to_string_lossy().into_owned())
+    .collect::<Vec<_>>()
+    .join(";");
+    merge_path_segments_win(&[&process, &user, &machine, &fnm])
+}
+
+
+/// Merge several Windows PATH strings (`;`-separated) in order, keeping only
+/// the first occurrence of each segment (case-insensitive). Process segments
+/// come first to respect runtime overrides, followed by user- and
+/// machine-level registry segments.
+#[cfg(target_os = "windows")]
+pub(crate) fn merge_path_segments_win(parts: &[&str]) -> String {
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut merged: Vec<&str> = Vec::new();
+    for part in parts {
+        for seg in part.split(';') {
+            let s = seg.trim();
+            if s.is_empty() || !seen.insert(s.to_ascii_lowercase()) {
+                continue;
+            }
+            merged.push(s);
+        }
+    }
+    merged.join(";")
+}
+
+
+/// Convert a canonicalized Windows path back to the form accepted by shell
+/// commands. `std::fs::canonicalize` prefixes local paths with `\\?\` (and UNC
+/// paths with `\\?\UNC\`), but `cmd.exe` cannot `call` a batch file through
+/// those verbatim paths and reports "The system cannot find the path
+/// specified." Direct Win32 executable launches accept the prefix; batch
+/// scripts do not.
+#[cfg(target_os = "windows")]
+pub(crate) fn windows_shell_compatible_path(path: &Path) -> std::path::PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+        std::path::PathBuf::from(format!(r"\\{unc}"))
+    } else if let Some(local) = raw.strip_prefix(r"\\?\") {
+        std::path::PathBuf::from(local)
+    } else {
+        path.to_path_buf()
+    }
 }
 
 #[cfg(test)]

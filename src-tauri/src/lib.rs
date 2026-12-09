@@ -1,83 +1,102 @@
-mod agy_config;
+pub mod agy_config;
 #[cfg(all(test, unix))]
 mod agy_smoke_tests;
-mod app_config;
+pub mod app_config;
 mod app_store;
+#[cfg(feature = "desktop")]
 mod app_update;
+#[cfg(feature = "desktop")]
 mod auto_launch;
-mod claude_desktop_config;
-mod claude_mcp;
-mod claude_plugin;
-mod codebuddy_config;
-mod codex_config;
-mod codex_history_migration;
-mod codex_rollout_file;
-mod codex_state_db;
+pub mod claude_desktop_config;
+pub mod claude_mcp;
+pub mod claude_plugin;
+pub mod codebuddy_config;
+pub mod codex_config;
+pub mod codex_history_migration;
+pub mod codex_rollout_file;
+pub mod codex_state_db;
+#[cfg(feature = "desktop")]
 mod commands;
-mod config;
-mod copilot_config;
-mod copilot_vscode;
-mod database;
+pub mod config;
+pub mod copilot_config;
+pub mod copilot_vscode;
+pub mod database;
+#[cfg(feature = "desktop")]
 mod deeplink;
+#[cfg(feature = "desktop")]
 mod desktop_app;
-mod dsh_config;
-mod error;
+pub mod dsh_config;
+pub mod error;
+pub mod events;
+pub mod rt;
+pub mod tray_shim;
 #[cfg(test)]
 mod frontend_parity_tests;
-mod gemini_config;
-mod gemini_mcp;
-mod grok_auth;
-mod grok_config;
+pub mod gemini_config;
+pub mod gemini_mcp;
+pub mod grok_auth;
+pub mod grok_config;
 pub mod hermes_config;
+#[cfg(feature = "desktop")]
 mod host_open;
-mod init_status;
-mod jsonc_document;
-mod kimi_config;
-mod kimi_session;
+pub mod init_status;
+pub mod jsonc_document;
+pub mod kimi_config;
+pub mod kimi_session;
+#[cfg(feature = "desktop")]
 mod lightweight;
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 mod linux_fix;
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 mod linux_rendering;
-#[cfg(target_os = "linux")]
+#[cfg(all(feature = "desktop", target_os = "linux"))]
 mod linux_window_geometry;
 pub mod live;
-#[cfg(target_os = "macos")]
+#[cfg(all(feature = "desktop", target_os = "macos"))]
 mod macos_tray_window;
-mod mcode_config;
-mod mcp;
+pub mod mcode_config;
+pub mod mcp;
 pub mod mode;
-mod model_capabilities;
-mod omp_config;
-mod openclaw_config;
-mod opencode_config;
-mod panic_hook;
-mod pi_config;
-mod prompt;
-mod prompt_files;
-mod provider;
-mod provider_kind;
-mod proxy;
-mod qoder_accounts;
+pub mod model_capabilities;
+pub mod omp_config;
+pub mod openclaw_config;
+pub mod opencode_config;
+pub mod panic_hook;
+pub mod pi_config;
+pub mod prompt;
+pub mod prompt_files;
+pub mod provider;
+pub mod provider_kind;
+pub mod proxy;
+pub mod qoder_accounts;
 pub mod qoder_config;
 pub mod qoder_models;
-mod services;
-mod session_manager;
-mod settings;
-mod store;
-mod sync_utils;
+pub mod services;
+pub mod session_manager;
+pub mod settings;
+pub mod store;
+pub mod sync_utils;
+// 无 Tauri 依赖的工具模块（从 commands/ 上移，供 web-server 复用）
+pub mod tool_discovery;
+pub mod tool_lifecycle_progress;
+pub mod tool_node_requirement;
+pub mod tool_support;
+pub mod tool_process;
+pub mod tool_version;
 #[cfg(test)]
 mod test_support;
-
+#[cfg(feature = "desktop")]
 mod tray;
-#[cfg(target_os = "windows")]
+#[cfg(all(feature = "desktop", target_os = "windows"))]
 mod tray_compat;
+#[cfg(feature = "desktop")]
 mod tray_panel;
-mod usage_events;
-mod usage_script;
+pub mod usage_events;
+pub mod usage_script;
+#[cfg(feature = "desktop")]
 mod window_fit;
-mod workbuddy_config;
-mod zcode_config;
+pub mod workbuddy_config;
+pub mod zcode_config;
 
 use crate::sync_utils::MutexExt;
 pub use app_config::{AppType, InstalledSkill, McpApps, McpServer, MultiAppConfig, SkillApps};
@@ -85,9 +104,11 @@ pub use codex_config::{
     extract_codex_experimental_bearer_token, get_codex_auth_path, get_codex_config_path,
     read_codex_live_settings, write_codex_live_atomic,
 };
+#[cfg(feature = "desktop")]
 pub use commands::*;
 pub use config::{get_claude_mcp_path, get_claude_settings_path, read_json_file};
 pub use database::{Database, Profile};
+#[cfg(feature = "desktop")]
 pub use deeplink::{import_provider_from_deeplink, parse_deeplink_url};
 pub use error::AppError;
 pub use grok_config::get_grok_config_path;
@@ -106,14 +127,20 @@ pub use services::{
 };
 pub use settings::{update_settings, AppSettings};
 pub use store::AppState;
+#[cfg(feature = "desktop")]
 use tauri_plugin_deep_link::DeepLinkExt;
+#[cfg(feature = "desktop")]
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fmt, sync::Arc};
+#[cfg(feature = "desktop")]
 use tauri::tray::TrayIconBuilder;
+#[cfg(feature = "desktop")]
 use tauri::RunEvent;
+#[cfg(feature = "desktop")]
 use tauri::{Emitter, Manager};
+#[cfg(feature = "desktop")]
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 #[cfg(target_os = "windows")]
@@ -318,6 +345,7 @@ fn runtime_log_level_allows(level: log::Level, max_level: log::LevelFilter) -> b
 /// - 解析 URL，把结果（或错误）暂存为待处理深链接，再发 `deeplink-pending` 通知前端来读
 ///   （前端可能还没挂载，见 `deeplink::PendingDeepLink`）
 /// - 可选：聚焦主窗口
+#[cfg(feature = "desktop")]
 fn handle_deeplink_url(
     app: &tauri::AppHandle,
     url_str: &str,
@@ -371,6 +399,7 @@ fn handle_deeplink_url(
 
 /// 更新托盘菜单的Tauri命令
 #[tauri::command]
+#[cfg(feature = "desktop")]
 async fn update_tray_menu(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
@@ -439,6 +468,7 @@ fn raise_open_file_limit() {
 /// 在后台线程上调用（见 single_instance 回调），一次处理一个：连着启动两次时，
 /// 不能两边都看到主窗口不在、各建一个。
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[cfg(feature = "desktop")]
 fn handle_second_instance(app: &tauri::AppHandle, args: Vec<String>) {
     static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _serial = SERIAL.lock_recover();
@@ -475,6 +505,7 @@ fn handle_second_instance(app: &tauri::AppHandle, args: Vec<String>) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[cfg(feature = "desktop")]
 pub fn run() {
     // WebKit caches its process-wide renderer settings before creating the first view.
     #[cfg(target_os = "linux")]
@@ -1307,11 +1338,12 @@ pub fn run() {
             tray_compat::install(app.handle());
             crate::services::auto_sync::start_worker::<
                 crate::services::webdav_auto_sync::WebDavAutoSync,
+                _,
             >(app_state.db.clone(), app.handle().clone());
-            crate::services::auto_sync::start_worker::<crate::services::s3_auto_sync::S3AutoSync>(
-                app_state.db.clone(),
-                app.handle().clone(),
-            );
+            crate::services::auto_sync::start_worker::<
+                crate::services::s3_auto_sync::S3AutoSync,
+                _,
+            >(app_state.db.clone(), app.handle().clone());
             // 将同一个实例注入到全局状态，避免重复创建导致的不一致
             app.manage(app_state);
             app.manage(services::kimi_oauth::KimiOAuthManager::default());
@@ -1321,17 +1353,9 @@ pub fn run() {
             let skill_service = SkillService::new();
             app.manage(commands::skill::SkillServiceState(Arc::new(skill_service)));
 
-            // 初始化 CopilotAuthManager
-            {
-                use crate::proxy::providers::copilot_auth::CopilotAuthManager;
-                use commands::CopilotAuthState;
-                use tokio::sync::RwLock;
-
-                let app_config_dir = crate::config::get_app_config_dir();
-                let copilot_auth_manager = CopilotAuthManager::new(app_config_dir);
-                app.manage(CopilotAuthState(Arc::new(RwLock::new(copilot_auth_manager))));
-                log::info!("✓ CopilotAuthManager initialized");
-            }
+            // 注册 CopilotAuthState（实例来自 AppState，与 proxy forwarder 共享）
+            app.manage(commands::CopilotAuthState(app_state.copilot_auth_manager.clone()));
+            log::info!("✓ CopilotAuthManager initialized");
 
             // 初始化 CodexOAuthManager (ChatGPT Plus/Pro 反代)
             {
@@ -2120,6 +2144,7 @@ pub fn run() {
 ///
 /// 把接上代理的客户端都指回直连（模式和代理路由保留，下次启动再接上），再停止代理。
 /// 客户端不能一直指着代理：开机自启默认关闭，CC Switch 一关客户端就连不上了。
+#[cfg(feature = "desktop")]
 pub async fn cleanup_before_exit(app_handle: &tauri::AppHandle) {
     // 「添加账号」登到一半就退出：写回被临时清空的 agy 登录
     if let Some(agy) = app_handle.try_state::<commands::AgyAccountState>() {
@@ -2153,6 +2178,7 @@ const SYSTEM_EXIT_CLEANUP_TIMEOUT: std::time::Duration = std::time::Duration::fr
 /// 这条路没有 `ExitRequested` 可以 `prevent_exit()` 再异步清理，只能在主线程上等清理做完。
 /// 清理放到异步运行时的线程上跑、主线程限时等：万一里面有步骤要等主线程，超时后照常退出，
 /// 不会把进程卡住。
+#[cfg(feature = "desktop")]
 fn cleanup_before_system_exit(app_handle: &tauri::AppHandle) {
     log::info!("系统终止应用，开始退出清理...");
     let handle = app_handle.clone();
@@ -2189,6 +2215,7 @@ fn cleanup_before_system_exit(app_handle: &tauri::AppHandle) {
 /// Linux：`set_visible(false)` 只是发一个 `NewStatus` 信号，图标在 D-Bus 连接断开时由托盘宿主
 /// 移除。收到信号的宿主会回头读属性，而重启时进程紧接着就退出：Mint 22 的 xapp-sn-watcher
 /// 读到一半对方掉线会访问已释放的内存而崩溃，所有应用的托盘图标一起消失（#10367）。
+#[cfg(feature = "desktop")]
 pub(crate) fn remove_tray_icon_before_exit(app_handle: &tauri::AppHandle) {
     #[cfg(not(target_os = "windows"))]
     {
@@ -2204,7 +2231,7 @@ pub(crate) fn remove_tray_icon_before_exit(app_handle: &tauri::AppHandle) {
     }
 }
 
-fn initialize_common_config_snippets(state: &store::AppState) {
+pub fn initialize_common_config_snippets(state: &store::AppState) {
     // Auto-extract common config snippets from clean live files when snippet is missing.
     // This must run before proxy mode is re-attached on startup, otherwise we'd read
     // proxy-placeholder configs instead of the user's actual live settings. A client
@@ -2306,6 +2333,7 @@ fn is_chinese_locale() -> bool {
 
 /// 显示迁移错误对话框
 /// 返回 true 表示用户选择重试，false 表示用户选择退出
+#[cfg(feature = "desktop")]
 fn show_migration_error_dialog(app: &tauri::AppHandle, error: &str) -> bool {
     let title = if is_chinese_locale() {
         "配置迁移失败"
@@ -2357,6 +2385,7 @@ fn show_migration_error_dialog(app: &tauri::AppHandle, error: &str) -> bool {
 
 /// 显示数据库初始化/Schema 迁移失败对话框
 /// 返回 true 表示用户选择重试，false 表示用户选择退出
+#[cfg(feature = "desktop")]
 fn show_database_init_error_dialog(
     app: &tauri::AppHandle,
     db_path: &std::path::Path,
@@ -2446,6 +2475,7 @@ enum ExitRequestAction {
 /// 收到过重启请求。重启时 Tauri 也会发 `RunEvent::Exit`，靠它跳过系统终止那条清理。
 static RESTART_REQUESTED: AtomicBool = AtomicBool::new(false);
 
+#[cfg(feature = "desktop")]
 fn classify_exit_request(code: Option<i32>) -> ExitRequestAction {
     match code {
         None => ExitRequestAction::StayInTray,
@@ -2458,6 +2488,7 @@ fn classify_exit_request(code: Option<i32>) -> ExitRequestAction {
 // 在应用主动退出前显式持久化窗口状态
 // ============================================================
 
+#[cfg(feature = "desktop")]
 fn window_state_flags() -> StateFlags {
     let flags = StateFlags::POSITION | StateFlags::MAXIMIZED;
     #[cfg(not(target_os = "linux"))]
@@ -2467,6 +2498,7 @@ fn window_state_flags() -> StateFlags {
 
 /// 当前应用的退出路径会拦截 `ExitRequested` 并最终直接 `std::process::exit(0)`，
 /// 这里需要在真正结束进程前手动落盘，避免 window-state 插件的默认退出钩子被绕过。
+#[cfg(feature = "desktop")]
 pub fn save_window_state_before_exit(app_handle: &tauri::AppHandle) {
     if let Some(window) = app_handle.get_webview_window("main") {
         if window_state_unreliable(window.is_visible().ok(), window.is_minimized().ok()) {
@@ -2489,6 +2521,7 @@ pub fn save_window_state_before_exit(app_handle: &tauri::AppHandle) {
 ///
 /// 最小化的窗口照常保存：插件自己会跳过最小化时的尺寸位置，只更新其余标志。macOS 上
 /// 最小化的窗口 `is_visible` 也是 false，所以要单独排除。查询失败时照常保存。
+#[cfg(feature = "desktop")]
 fn window_state_unreliable(visible: Option<bool>, minimized: Option<bool>) -> bool {
     visible == Some(false) && minimized != Some(true)
 }
@@ -2498,11 +2531,13 @@ fn window_state_unreliable(visible: Option<bool>, minimized: Option<bool>) -> bo
 /// macOS single-instance 使用 `/tmp/{identifier}.sock`。我们有若干路径会直接
 /// `std::process::exit(0)`，不会触发插件挂在 `RunEvent::Exit` 上的清理钩子。
 /// 重启前主动 destroy 可以避免新进程误连旧 listener 后自行退出。
+#[cfg(feature = "desktop")]
 pub fn destroy_single_instance_lock(app_handle: &tauri::AppHandle) {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     tauri_plugin_single_instance::destroy(app_handle);
 }
 
+#[cfg(feature = "desktop")]
 fn checkpoint_before_restart(app_handle: &tauri::AppHandle) {
     if let Some(state) = app_handle.try_state::<store::AppState>() {
         if let Err(error) = state.db.checkpoint_wal() {
@@ -2523,6 +2558,7 @@ fn checkpoint_before_restart(app_handle: &tauri::AppHandle) {
 /// 图标，而 macOS 的 NSStatusItem 操作要求主线程；`set_visible(false)` 走
 /// `run_item_main_thread` 代理，跨线程安全（见 `remove_tray_icon_before_exit`，
 /// 它只在 Windows 上移除图标）。
+#[cfg(feature = "desktop")]
 pub fn restart_process(app_handle: &tauri::AppHandle) -> ! {
     checkpoint_before_restart(app_handle);
     remove_tray_icon_before_exit(app_handle);
@@ -2634,6 +2670,7 @@ mod tests {
         ExitRequestAction,
     };
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn hidden_main_window_state_is_not_saved() {
         // 关到托盘后隐藏：尺寸不可信（#7562）
@@ -2772,11 +2809,13 @@ mod tests {
         ));
     }
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn no_code_keeps_app_alive_in_tray() {
         assert_eq!(classify_exit_request(None), ExitRequestAction::StayInTray);
     }
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn restart_exit_code_defers_to_tauri_default_restart() {
         assert_eq!(
@@ -2785,6 +2824,7 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn user_exit_codes_run_cleanup_then_exit() {
         assert_eq!(

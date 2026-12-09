@@ -131,7 +131,7 @@ impl Env {
         Self {
             codex_version: Box::new(|| {
                 newest_codex_version(
-                    crate::commands::local_tool_version("codex"),
+                    crate::tool_version::local_tool_version("codex"),
                     recent_thread_versions()
                         .into_iter()
                         .chain(codex_desktop_cli_versions())
@@ -319,7 +319,7 @@ fn fetch_models(login: &OfficialLogin, version: &str, etag: Option<&str>) -> Fet
     let account_id = login.account_id.clone();
     let etag = etag.map(str::to_string);
     let run = move || {
-        tauri::async_runtime::block_on(async move {
+        crate::rt::block_on(async move {
             let mut request = crate::proxy::http_client::get()
                 .get(crate::services::codex_oauth_models::CODEX_OAUTH_MODELS_URL)
                 .query(&[("client_version", version.as_str())])
@@ -794,16 +794,16 @@ pub(crate) fn after_refresh() {
     let Some(state) = state_slot().get().cloned() else {
         return;
     };
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         crate::mode::controller::resync_codex_if_behind(&state).await;
     });
 }
 
 /// CC Switch 启动时开始后台检查：先查一次，之后每 15 分钟一次。不是「每 1 小时」的
 /// 定时器：从进程启动开始计时的话，每次只运行几小时的用户永远等不到刷新。
-pub(crate) fn start_background_checks(state: crate::store::AppState) {
+pub fn start_background_checks(state: crate::store::AppState) {
     let _ = state_slot().set(state.clone());
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         loop {
             crate::mode::controller::check_codex_official_models(&state).await;
             tokio::time::sleep(CHECK_EVERY).await;

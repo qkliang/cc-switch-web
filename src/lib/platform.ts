@@ -47,3 +47,27 @@ export const DRAG_REGION_ATTR: Record<string, unknown> = DRAG_REGION_ENABLED
 export const DRAG_REGION_STYLE: Record<string, unknown> = isMac()
   ? { WebkitAppRegion: "drag" }
   : {};
+
+/** 是否运行在 Tauri 桌面环境（而非 web-server 浏览器模式） */
+export const isDesktopApp = (): boolean => {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      (window as unknown as Record<string, unknown>).__TAURI__ !== undefined
+    );
+  } catch {
+    return false;
+  }
+};
+
+/** 是否运行在 native-shell 原生窗口（URL 带 ?native=1） */
+export const isNativeShell = (): boolean => {
+  try {
+    return (
+      typeof window !== "undefined" &&
+      new URL(window.location.href).searchParams.get("native") === "1"
+    );
+  } catch {
+    return false;
+  }
+};

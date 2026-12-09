@@ -971,7 +971,7 @@ fn spawn_loopback_check(state: &AppState, app: &AppType, notify: bool) {
     }
     let service = state.proxy_service.clone();
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::rt::spawn(async move {
         let Ok((origin, _)) = service.build_proxy_urls().await else {
             return;
         };

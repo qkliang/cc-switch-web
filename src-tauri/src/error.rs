@@ -151,6 +151,7 @@ pub fn format_skill_error(
 #[cfg(test)]
 mod tests {
     use super::AppError;
+    #[cfg(feature = "desktop")]
     use tauri::ipc::InvokeError;
 
     fn every_variant() -> Vec<AppError> {
@@ -188,6 +189,7 @@ mod tests {
 
     /// Commands may return `AppError` or its `to_string()`; the frontend must
     /// receive the same payload either way.
+    #[cfg(feature = "desktop")]
     #[test]
     fn command_error_payload_is_the_message_string() {
         for err in every_variant() {

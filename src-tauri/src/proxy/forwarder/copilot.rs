@@ -1,6 +1,8 @@
 //! GitHub Copilot request context, model resolution and API format selection.
 
 use super::*;
+#[cfg(feature = "desktop")]
+use crate::commands::CopilotAuthState;
 use crate::proxy::copilot_auto_session::AutoSessionKey;
 use crate::proxy::providers::{
     copilot_auto::{extract_prompt_summary_for_auto, RequestProtocol},
@@ -221,9 +223,15 @@ impl RequestForwarder {
         if let Some(auth) = &self.test_copilot_auth {
             return Some(auth.clone());
         }
-        self.app_handle
-            .as_ref()
-            .map(|app| app.state::<CopilotAuthState>().0.clone())
+        // 优先取 headless AppState（web 模式与桌面共享同一实例）
+        if let Some(state) = self.failover_manager.headless_app_state() {
+            return Some(state.copilot_auth_manager.clone());
+        }
+        #[cfg(feature = "desktop")]
+        if let Some(app) = &self.app_handle {
+            return Some(app.state::<CopilotAuthState>().0.clone());
+        }
+        None
     }
 
     pub(super) async fn resolve_copilot_auto_route(

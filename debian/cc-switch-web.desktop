@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CC Switch
+Comment=AI CLI Tools Configuration Manager
+Exec=/usr/bin/cc-switch-web
+Icon=cc-switch-web
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=cc-switch

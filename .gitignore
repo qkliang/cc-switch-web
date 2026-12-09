@@ -29,3 +29,11 @@ copilot-api
 .history
 CODEBUDDY.md
 mainWindow.js
+
+# ── Ubuntu 20.04 适配层构建产物 ──
+target/
+native-shell/target/
+web-server/target/
+src-tauri/target/
+releases/*.deb
+.cargo-home/

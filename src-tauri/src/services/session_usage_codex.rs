@@ -655,7 +655,7 @@ pub(crate) fn reset_codex_usage_on_conn(
 }
 
 impl Database {
-    pub(crate) fn reset_codex_usage(&self) -> Result<(), AppError> {
+    pub fn reset_codex_usage(&self) -> Result<(), AppError> {
         let codex_dir = get_codex_config_dir();
         let conn = lock_conn!(self.conn);
         conn.execute("SAVEPOINT reset_codex_usage", [])

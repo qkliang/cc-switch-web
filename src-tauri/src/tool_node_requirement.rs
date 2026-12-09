@@ -3,7 +3,19 @@
 //! preinstall 都会拒绝；没有自带检查的包则会被 npm 照装、装完跑不起来。所以「应用」页
 //! 提前标出来、不给升级按钮，执行升级前再查一次。认不出、查不到时一律放行。
 
-use super::*;
+use std::path::{Path, PathBuf};
+#[cfg(target_os = "windows")]
+use crate::tool_discovery::effective_path_string;
+use crate::tool_discovery::{
+    INSTALL_PROBE_TIMEOUT, ToolSpec, default_install, effective_path_os,
+    enumerate_tool_installations, prepend_search_dir_to_path, resolve_path_default,
+    run_probe_version_command, tool_spec,
+};
+use crate::tool_process::{CommandDeadline, decode_command_output};
+use crate::tool_support::{is_brew_managed_path, npm_package_for_version};
+use crate::tool_version::{
+    LATEST_PROBE_TIMEOUT, VERSION_RE, fetch_npm_dist_tags, parse_semver,
+};
 
 /// 新版本要求的 Node 和升级会用到的 Node 对不上。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]

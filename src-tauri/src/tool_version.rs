@@ -1,4 +1,18 @@
-use super::*;
+use regex::Regex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
+use crate::tool_discovery::{
+    INSTALL_PROBE_TIMEOUT, ToolSpec, apply_login_shell_vars, known_tool, locate_default_tool,
+    login_shell_env, prepend_search_dir_to_path, scan_cli_version, tool_executable, tool_spec,
+};
+use crate::tool_process::{
+    CommandDeadline, decode_command_output, isolate_child_process_group,
+    is_safe_tool_command_arg, wait_child_output,
+};
+use crate::tool_support::{
+    OPENCODE_V2_NPM, ToolVersion, default_flag_for_shell, is_brew_managed_path,
+    is_opencode_v2_version, is_valid_shell, last_lines, tool_env_type_and_wsl_distro,
+};
 
 /// 获取单个工具的版本信息（内部实现）
 /// 本机工具的版本（只探测本地，不联网）。
@@ -121,7 +135,7 @@ pub(super) async fn get_single_tool_version_impl(
         (Some(local), Some(latest))
             if compare_semver(local, latest) == Some(std::cmp::Ordering::Less) =>
         {
-            tool_node_requirement::update_node_gap(&client, tool, latest).await
+            crate::tool_node_requirement::update_node_gap(&client, tool, latest).await
         }
         _ => None,
     };
@@ -634,7 +648,7 @@ pub(super) enum ShellProbe {
 #[cfg(not(target_os = "windows"))]
 fn try_get_version(tool: &str) -> ShellProbe {
     use std::process::{Command, Stdio};
-    let tool = super::tool_executable(tool);
+    let tool = tool_executable(tool);
 
     let output = {
         let shell = std::env::var("SHELL")

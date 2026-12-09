@@ -121,10 +121,12 @@ where
         .map_err(Into::into)
 }
 
+// tool_discovery / tool_process / tool_version 已上移为 crate 根的非门控模块
+// （供 services、web-server 等无 Tauri 代码复用）。
 #[cfg(not(target_os = "windows"))]
-pub(crate) use misc::tool_discovery::{cached_login_shell_path, merge_path_segments};
-pub(crate) use misc::tool_process::{
+pub(crate) use crate::tool_discovery::{cached_login_shell_path, merge_path_segments};
+pub(crate) use crate::tool_process::{
     detected_tool_command, is_safe_tool_command_arg, locate_detected_tool,
     run_detected_tool_command_with_timeout, terminate_child_tree, AGY_CONFIG_DIR_ENV,
 };
-pub(crate) use misc::tool_version::local_tool_version;
+pub(crate) use crate::tool_version::local_tool_version;

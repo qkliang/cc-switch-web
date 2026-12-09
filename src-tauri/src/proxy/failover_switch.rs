@@ -12,12 +12,13 @@ use crate::{
 };
 use std::collections::HashSet;
 use std::sync::Arc;
-use tauri::{Emitter, Manager};
+#[cfg(feature = "desktop")]
+use tauri::Emitter;
 #[cfg(test)]
 use tokio::sync::mpsc;
 use tokio::sync::RwLock;
 
-/// 无 `tauri::AppHandle` 时用于还原 `AppState` 的弱引用句柄（避免 `ProxyService -> ProxyServer -> AppState -> ProxyService` 强引用环）
+/// 无 `crate::events::AppEventHandle` 时用于还原 `AppState` 的弱引用句柄（避免 `ProxyService -> ProxyServer -> AppState -> ProxyService` 强引用环）
 #[derive(Clone)]
 pub(crate) struct HeadlessAppStateHandle {
     state: WeakAppState,
@@ -45,7 +46,7 @@ impl HeadlessAppStateHandle {
 pub struct FailoverSwitchManager {
     /// 正在处理中的切换（同一应用、供应商和请求路由版本）
     pending_switches: Arc<RwLock<HashSet<String>>>,
-    /// 可选的弱引用应用状态：让纯路由写回脱离对 `tauri::AppHandle` 的硬依赖
+    /// 可选的弱引用应用状态：让纯路由写回脱离对 `crate::events::AppEventHandle` 的硬依赖
     headless_state: Option<HeadlessAppStateHandle>,
     #[cfg(test)]
     test_switch: Option<TestSwitch>,
@@ -62,6 +63,11 @@ impl FailoverSwitchManager {
     #[cfg(test)]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 尝试还原 AppState（供无 AppHandle 的路径如 Codex OAuth 透传使用）。
+    pub(crate) fn headless_app_state(&self) -> Option<AppState> {
+        self.headless_state.as_ref()?.upgrade()
     }
 
     pub(crate) fn with_headless_state(headless_state: Option<HeadlessAppStateHandle>) -> Self {
@@ -94,7 +100,7 @@ impl FailoverSwitchManager {
     /// - `Err(e)` - 切换过程中发生错误
     pub async fn try_switch(
         &self,
-        app_handle: Option<&tauri::AppHandle>,
+        app_handle: Option<&crate::events::AppEventHandle>,
         app_type: &str,
         provider_id: &str,
         provider_name: &str,
@@ -134,7 +140,7 @@ impl FailoverSwitchManager {
 
     async fn do_switch(
         &self,
-        app_handle: Option<&tauri::AppHandle>,
+        app_handle: Option<&crate::events::AppEventHandle>,
         app_type: &str,
         provider_id: &str,
         provider_name: &str,
@@ -149,7 +155,9 @@ impl FailoverSwitchManager {
             return Ok(false);
         }
 
+        #[cfg(feature = "desktop")]
         let app_state = app_handle.and_then(|app| app.try_state::<AppState>());
+        #[cfg(feature = "desktop")]
         let headless_state = if app_state.is_none() {
             self.headless_state
                 .as_ref()
@@ -157,10 +165,18 @@ impl FailoverSwitchManager {
         } else {
             None
         };
+        #[cfg(not(feature = "desktop"))]
+        let headless_state = self
+            .headless_state
+            .as_ref()
+            .and_then(HeadlessAppStateHandle::upgrade);
+        #[cfg(feature = "desktop")]
         let state = app_state
             .as_ref()
             .map(|state| state.inner())
             .or(headless_state.as_ref());
+        #[cfg(not(feature = "desktop"))]
+        let state = headless_state.as_ref();
         #[cfg(test)]
         let state = state.or_else(|| self.test_switch.as_ref().map(|test| &test.state));
 
@@ -186,20 +202,20 @@ impl FailoverSwitchManager {
 
             // Linux 重建原生菜单，其它平台通知托盘面板（不挂原生菜单）
             if let Some(app) = app_handle {
+                #[cfg(feature = "desktop")]
                 crate::tray::refresh_tray_menu(app);
+                let _ = app;
             }
         }
 
         if let Some(app) = app_handle {
-            // 发射事件到前端
+            // 发射事件到前端（web 模式为 no-op）
             let event_data = serde_json::json!({
                 "appType": app_type,
                 "providerId": provider_id,
                 "source": "failover"  // 标识来源是故障转移
             });
-            if let Err(e) = app.emit("provider-switched", event_data) {
-                log::error!("[Failover] 发射事件失败: {e}");
-            }
+            crate::events::emit_to(app, "provider-switched", event_data);
         }
 
         Ok(switched)
